@@ -77,7 +77,7 @@ fun RootScreen(vm: MainViewModel) {
                     Tab.Mediathek -> MediathekScreen(vm, lists, state)
                 }
             }
-            AboutLine()
+            AboutLine(vm)
         }
         AnimatedVisibility(
             visible = vm.nowPlayingVisible && state.hasMedia,
@@ -114,18 +114,26 @@ private fun TopBar(vm: MainViewModel, state: PlaybackState, tabFocus: FocusReque
 }
 
 @Composable
-private fun AboutLine() {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val version = remember {
-        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "1.0"
+private fun AboutLine(vm: MainViewModel) {
+    val update = vm.availableUpdate
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Spacer(Modifier.weight(1f))
+        FocusSurface(
+            onClick = { if (update != null) vm.dialog = DialogState.Update(update) else vm.checkForUpdates(manual = true) },
+            container = androidx.compose.ui.graphics.Color.Transparent,
+            focusedContainer = RF.PanelHi,
+            contentColor = if (update != null) RF.Accent else RF.Faint,
+            focusedContentColor = RF.Text,
+            focusedScale = 1.03f,
+        ) {
+            Text(
+                if (update != null) "Update auf v${update.version} verfügbar  ·  v${vm.updater.currentVersion}"
+                else "v${vm.updater.currentVersion}  ·  Carmelo Lo Porto & his buddy Claude",
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
     }
-    Text(
-        "v$version  ·  Carmelo Lo Porto & his buddy Claude",
-        fontSize = 11.sp,
-        color = RF.Faint,
-        textAlign = androidx.compose.ui.text.style.TextAlign.End,
-        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-    )
 }
 
 @Composable

@@ -18,7 +18,9 @@ Schlanker, eleganter Radio-Player für Fire TV / Android TV (Kotlin, Jetpack Com
   Wiedergabe läuft im Hintergrund weiter (MediaSession).
 
 ## Download
-Fertige APK: [Releases](https://github.com/cloportoee/radiofire/releases/latest) → `radiofire-v1.0.apk`
+Fertige APK: [Releases](https://github.com/cloportoee/radiofire/releases/latest) → `radiofire-v1.x.apk`
+
+Ab v1.1 prüft die App selbst auf neue Versionen (beim Start, max. alle 6 h, oder über die Versionszeile unten rechts) und installiert sie – die Favoriten bleiben erhalten.
 
 ## Bauen
 ```

@@ -98,6 +98,8 @@ fun DialogHost(vm: MainViewModel, d: DialogState, lists: List<FavoriteList>) {
                     MenuItem("Abbrechen", G.Left, onClick = close)
                 }
 
+                is DialogState.Update -> UpdateContent(vm, d, close)
+
                 is DialogState.TextInput -> TextInputContent(d, onCancel = close) { text ->
                     close()
                     d.onDone(text)
@@ -184,5 +186,47 @@ private fun TextInputContent(d: DialogState.TextInput, onCancel: () -> Unit, onC
         Pill(d.confirm, onClick = { onConfirm(value.text) }, glyph = G.Check, selected = true)
         Spacer(Modifier.width(8.dp))
         Pill("Abbrechen", onClick = onCancel)
+    }
+}
+
+@Composable
+private fun UpdateContent(vm: MainViewModel, d: DialogState.Update, close: () -> Unit) {
+    val current = vm.updater.currentVersion
+    val info = d.info
+    when {
+        d.checking -> Header("Nach Updates suchen", "Frage GitHub …")
+        info == null -> {
+            Header("RadioFire v$current", d.message.orEmpty())
+            MenuItem("OK", G.Check, first = true, onClick = close)
+        }
+        else -> {
+            Header("Update verfügbar", "v$current  →  v${info.version}")
+            val notes = info.notes.lines().map { it.replace("*", "").replace("`", "").trim() }
+                .filter { it.isNotBlank() }.take(4).joinToString("\n")
+            if (notes.isNotBlank()) {
+                Text(notes, fontSize = 13.sp, color = RF.Dim, lineHeight = 18.sp, maxLines = 5, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(14.dp))
+            }
+            val p = vm.updateProgress
+            if (p == null) d.message?.let {
+                Text(it, fontSize = 13.sp, color = RF.Accent)
+                Spacer(Modifier.height(12.dp))
+            }
+            if (p != null) {
+                Text("Lade Update … ${(p * 100).toInt()} %", fontSize = 14.sp)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(RF.Text.copy(alpha = 0.12f))
+                ) {
+                    androidx.compose.foundation.layout.Box(
+                        Modifier.fillMaxWidth(p.coerceIn(0f, 1f)).height(4.dp).background(RF.Accent)
+                    )
+                }
+            } else {
+                MenuItem("Jetzt aktualisieren", G.Check, first = true) { vm.startUpdate(info) }
+                MenuItem("Später", G.Left, onClick = close)
+                MenuItem("Diese Version überspringen", G.Trash) { vm.skipUpdate(info) }
+            }
+        }
     }
 }

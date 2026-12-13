@@ -14,6 +14,8 @@ import de.loporto.radiofire.data.Mediathek
 import de.loporto.radiofire.data.Podcast
 import de.loporto.radiofire.data.RadioBrowser
 import de.loporto.radiofire.data.Station
+import de.loporto.radiofire.data.UpdateInfo
+import de.loporto.radiofire.data.Updater
 import de.loporto.radiofire.playback.RadioEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -29,12 +31,14 @@ sealed interface DialogState {
     data class AddToList(val station: Station) : DialogState
     data class StationOptions(val listId: String, val station: Station) : DialogState
     data class ListOptions(val list: FavoriteList) : DialogState
+    data class Update(val info: UpdateInfo?, val message: String? = null, val checking: Boolean = false) : DialogState
     data class TextInput(val title: String, val initial: String, val confirm: String, val onDone: (String) -> Unit) : DialogState
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     val engine = RadioEngine.get(app)
     val favorites = FavoritesStore(app)
+    val updater = Updater(app)
 
     private val countryCode = Locale.getDefault().country.takeIf { it.length == 2 } ?: "DE"
     private val countryName = Locale("", countryCode).getDisplayCountry(Locale.GERMAN).ifBlank { countryCode }
@@ -77,8 +81,68 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var mediathekJob: Job? = null
     private var episodesJob: Job? = null
 
+    // Updates
+    var availableUpdate by mutableStateOf<UpdateInfo?>(null); private set
+    var updateProgress by mutableStateOf<Float?>(null); private set
+    private var updateJob: Job? = null
+
     init {
         loadCategory(categories.first())
+        if (updater.autoCheckDue()) checkForUpdates(manual = false)
+    }
+
+    // ---------- Updates ----------
+
+    fun checkForUpdates(manual: Boolean) {
+        if (updateJob?.isActive == true) return
+        updateJob = viewModelScope.launch {
+            if (manual) dialog = DialogState.Update(null, checking = true)
+            val info = try {
+                updater.check()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (manual) dialog = DialogState.Update(null, "GitHub ist gerade nicht erreichbar.")
+                return@launch
+            }
+            availableUpdate = info
+            when {
+                info != null && (manual || info.version != updater.skippedVersion) -> dialog = DialogState.Update(info)
+                manual -> dialog = DialogState.Update(null, "Du hast die neueste Version.")
+            }
+        }
+    }
+
+    fun startUpdate(info: UpdateInfo) {
+        if (updateJob?.isActive == true) return
+        if (!updater.canInstall()) {
+            dialog = DialogState.Update(
+                info,
+                "Bitte erlaube RadioFire einmalig, Apps zu installieren. Danach erneut „Jetzt aktualisieren“ wählen.",
+            )
+            updater.openInstallPermissionSettings()
+            return
+        }
+        updateJob = viewModelScope.launch {
+            updateProgress = 0f
+            try {
+                val apk = updater.download(info) { p -> updateProgress = p }
+                updateProgress = null
+                dialog = null
+                updater.install(apk)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                updateProgress = null
+                dialog = DialogState.Update(info, "Download fehlgeschlagen. Bitte später erneut versuchen.")
+            }
+        }
+    }
+
+    fun skipUpdate(info: UpdateInfo) {
+        updater.skippedVersion = info.version
+        availableUpdate = null
+        dialog = null
     }
 
     fun onUserInput() { lastInput = SystemClock.elapsedRealtime() }
